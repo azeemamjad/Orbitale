@@ -9,6 +9,12 @@ recoloured and composited with procedural clouds, atmosphere and lights.
 NASA does not endorse this product.
 https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
 https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/
+
+Regional map detail
+Made with Natural Earth (naturalearthdata.com). Public domain. Shaded
+relief, roads, rivers, lakes, coastlines, country boundaries and urban
+areas at 1:10m scale, resampled, compressed and styled by Orbitale.
+https://www.naturalearthdata.com/about/terms-of-use/
 https://www.nasa.gov/nasa-brand-center/images-and-media/
 
 Cities

@@ -6,6 +6,7 @@ export async function exportFilm(renderer,film,{format,theme,music,fps},progress
   const bitrate=fps===60?12500000:8500000
   const native=globalThis.VideoEncoder&&await canEncodeVideo('avc',{width,height,bitrate,frameRate:fps}).catch(()=>false)
   if(theme===1&&!await renderer.daylight)throw new ExportError('The daylight map could not load. Reconnect or select Midnight.')
+  if(film.regional)await renderer.prepare(film).catch(()=>{})
   await document.fonts.ready
   const canvas=Object.assign(document.createElement('canvas'),{width,height})
   const output=new Output({format:new Mp4OutputFormat({fastStart:'in-memory'}),target:new BufferTarget()})

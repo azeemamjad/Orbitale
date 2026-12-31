@@ -1,4 +1,6 @@
 import {rad} from './geo.js'
+import {outro} from './outro.js'
+import {prepareAtlas,paintRegion} from './atlas.js'
 
 const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0)
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
@@ -42,6 +44,10 @@ precision highp float;
 uniform vec3 globe;
 uniform mat3 basis;
 uniform sampler2D earth;
+uniform sampler2D cartography;
+uniform vec4 region;
+uniform vec2 focus;
+uniform float perspective;
 uniform int theme;
 uniform bool hero;
 uniform vec2 size;
@@ -58,9 +64,48 @@ float stars(vec2 p,float grid){
   float d=length((fract(p/grid)-.1-.8*offset)*grid);
   return pow(k,5.)*(.66*exp(-d*d*1.3)+.08*exp(-d*.5));
 }
+float terrainNoise(vec2 p){
+  vec2 base=floor(p);
+  vec2 f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(base),hash(base+vec2(1,0)),f.x),
+    mix(hash(base+vec2(0,1)),hash(base+1.),f.x),f.y);
+}
+vec3 ground(vec3 globeColor,vec2 uv){
+  vec2 v=uv-focus;
+  v.x-=round(v.x);
+  vec2 xy=.5+v*region.xy;
+  vec3 atlas=region.x==0.?vec3(region.w,0.,0.):texture(cartography,xy).rgb;
+  if(region.x==0.)xy=uv*180.;
+  float slope=atlas.r-region.w;
+  float road=atlas.g,water=atlas.b;
+  vec2 grid=uv*vec2(40000.,20000.);
+  float rough=terrainNoise(grid*.38)*.5+terrainNoise(grid*1.7)*.3+terrainNoise(grid*5.4)*.2;
+  float detail=(rough-.5)*.23;
+  float urban=smoothstep(.03,.24,road);
+  float lights=pow(terrainNoise(grid*5.6),4.)*urban;
+  vec3 base=vec3(.028,.057,.11)+vec3(.28,.41,.56)*(detail+slope*1.48);
+  base+=vec3(.085,.125,.18)*smoothstep(.09,.57,globeColor.r);
+  vec3 ink=vec3(.38,.44,.55),river=vec3(.032,.34,.53);
+  if(theme==1){
+    base=globeColor*.56+vec3(.23,.26,.18)+vec3(detail+slope*1.1);
+    ink=vec3(.64,.58,.40);
+    river=vec3(.035,.3,.5);
+  }
+  if(theme==2){
+    base=vec3(.012,.12,.145)+vec3(.05,.45,.45)*(detail+slope*1.4);
+    ink=vec3(.12,.64,.61);
+    river=vec3(.03,.32,.59);
+  }
+  base+=ink*road*.53+lights*(theme==0?vec3(1.,.69,.34):ink)*.92;
+  base=mix(base,river,min(1.,water*1.1));
+  vec2 edge=abs(xy-.5);
+  return mix(globeColor,base,region.z*(region.x==0.?1.:1.-smoothstep(.4,.5,max(edge.x,edge.y))));
+}
 void main(){
   vec2 screen=gl_FragCoord.xy/size;
   vec2 p=(gl_FragCoord.xy-globe.xy)/globe.z;
+  p/=1.-p.y*perspective;
   float radius=length(p);
   float d=abs(radius-1.);
   float light=clamp(.53+.49*dot(p,vec2(-.54,.84)),.04,1.);
@@ -82,6 +127,7 @@ void main(){
     if(theme==1)col=pow(col,vec3(.83))*.97;
     col*=.37+light*.96;
     if(theme==0)col+=vec3(.29,.145,.018)*smoothstep(.24,.7,col.r-col.b*.5);
+    if(region.z>0.)col=ground(col,uv);
     col+=air*light*(.17*pow(1.-z,1.5)+.6*exp(-d*31.));
     col+=vec3(.55,.8,1.)*light*exp(-d*160.);
   }
@@ -112,7 +158,7 @@ export async function renderer(){
     gl.attachShader(prog,shader)
   }
   gl.linkProgram(prog);gl.useProgram(prog)
-  const uniforms=Object.fromEntries(['globe','size','theme','basis','hero'].map(n=>[n,gl.getUniformLocation(prog,n)]))
+  const uniforms=Object.fromEntries(['globe','size','theme','basis','hero','region','focus','cartography','perspective'].map(n=>[n,gl.getUniformLocation(prog,n)]))
   function texture(img){
     const tex=gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D,tex)
@@ -123,6 +169,17 @@ export async function renderer(){
     return tex
   }
   const night=texture(await load('/night.jpg'))
+  const local=document.createElement('canvas')
+  const atlas=gl.createTexture()
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D,atlas)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+  gl.uniform1i(uniforms.cartography,1)
+  gl.activeTexture(gl.TEXTURE0)
+  let lastRegion
   let day
   const daylight=load('/day.jpg').then(img=>day=texture(img)).catch(()=>null)
   function draw(canvas,film,time,theme=0,hero=false){
@@ -140,8 +197,12 @@ export async function renderer(){
     const {a,b,distance,flight}=leg
     const t=opening?time/film.intro:clamp((time-leg.start)/(hero&&leg===legs.at(-1)?seconds-leg.start:leg.length))
     const progress=opening?.18+.64*t:hero?t:ease((t-.05)/.86)
-    const recap=hero?0:ease((time-seconds+2.65)/.8)
+    const recap=hero?0:ease((time-seconds+3.65)/.55)
     const lift=Math.sin(Math.PI*t)**2
+    const regional=leg.regional&&!hero
+    const localEnd=regional&&leg===legs.at(-1)&&!opening?ease((time-seconds+4.1)/1.36):0
+    const entry=regional&&opening?ease(t*1.45):1
+    const detail=regional?ease((entry-.64)/.33)*(1-ease(localEnd/.45)):0
     let frame,X=w*.5,Y=h*.47,R
     if(hero){
       const travel=.44*ease(t/.33)+.12*t+.44*ease((t-.67)/.33)
@@ -155,6 +216,17 @@ export async function renderer(){
       X=wide?w*.766:w*.5+Math.min(w*.09,h*.08)
       R=(wide?Math.min(w*.405,h*.68):Math.min(w*.61,h*.68))*(1-lift*.028)
       Y=wide?h*.142+R:h*.085+R
+    }else if(regional){
+      const camera=opening?.5:ease(t)
+      frame=leg.basis(camera)
+      const span=Math.max(14,distance)
+      const index=legs.indexOf(leg)
+      const join=other=>other?.regional?Math.sqrt(Math.max(14,other.distance)*span):span
+      const arrival=join(legs[index+(t<.5?-1:1)])
+      const scale=opening?6371/span*.64:6371*mix(.9/arrival,.64/span,lift)
+      const zoom=entry*(1-localEnd)
+      R=m*Math.exp(mix(Math.log(.41),Math.log(scale),zoom))
+      Y=h*.445
     }else if(opening){
       // A level arc keeps both ends clear of the title, including polar trips.
       const q=.44+.12*t,front=leg.point(q)
@@ -172,10 +244,24 @@ export async function renderer(){
       const last=leg===legs.at(-1)
       const far=.47+.45*(1-zoom)+.7*(1-ease(distance/1300))
       const prev=legs[legs.indexOf(leg)-1]
-      const origin=prev?arrival(prev.distance):.42
+      const origin=prev&&!prev.regional?arrival(prev.distance):.42
       const scale=t<.5?mix(origin,far,ease(t*2)):mix(far,close,ease(t*2-1))
-      R=m*mix(scale,.39,last?ease((time-seconds+3)/2.5):0)
+      R=m*mix(scale,.39,last?ease((time-seconds+4)/2.5):0)
     }
+    const perspective=.36*detail*R/m
+    if(detail&&film.atlas){
+      if(!lastRegion?.has(leg)){
+        paintRegion(local,film.atlas,leg)
+        gl.activeTexture(gl.TEXTURE1)
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,local)
+        gl.activeTexture(gl.TEXTURE0)
+        lastRegion=new WeakSet([leg])
+      }
+      const box=film.atlas.boxes.get(leg)
+      gl.uniform2f(uniforms.focus,box.lon/360+.5,.5-box.lat/180)
+      gl.uniform4f(uniforms.region,box.dx*360/local.width,box.dy*180/local.height,detail,.67)
+    }else gl.uniform4f(uniforms.region,0,0,detail,.67)
+    gl.uniform1f(uniforms.perspective,perspective)
     gl.uniformMatrix3fv(uniforms.basis,false,frame.flat())
     gl.uniform3f(uniforms.globe,X,h-Y,R)
     gl.uniform2f(uniforms.size,w,h)
@@ -187,16 +273,22 @@ export async function renderer(){
     const u=hero?Math.max(wide?w/1450:w/580,.6):m/840
     const gold=theme===2?'#77ffef':'#ffce76'
     const height=(flight?(hero?.228:.18):.038)*Math.min(1,distance/4000)*R
+    const delta=regional?add(leg.point(1),leg.point(0),-1):null
+    const dir=regional?Math.atan2(dot(frame[1],delta),dot(frame[0],delta)):0
     function project(q){
       const v=leg.point(q)
-      return {x:X+R*dot(frame[0],v),y:Y-R*dot(frame[1],v)-height*Math.sin(Math.PI*q),z:dot(frame[2],v)}
+      const x=dot(frame[0],v),y=dot(frame[1],v)
+      const scale=R/(1+perspective*y)
+      const bend=regional?Math.sin(Math.PI*q)*.09*detail*Math.min(1,distance/14)*m:0
+      return {x:X+scale*x+Math.sin(dir)*bend,
+        y:Y-scale*y-(regional?Math.cos(dir)*bend:height*Math.sin(Math.PI*q)),z:dot(frame[2],v)}
     }
     const A=project(0),B=project(1)
     function trail(from,to,dashed){
       c.save()
-      c.lineCap='round';c.lineWidth=(dashed?1.7:2.65)*u
+      c.lineCap='round';c.lineWidth=(regional?(dashed?2.7:5):(dashed?1.7:2.65))*u
       c.strokeStyle=gold
-      if(dashed){c.setLineDash([4*u,5*u]);c.globalAlpha*=.96}
+      if(dashed){c.setLineDash(regional?[5*u,9*u]:[4*u,5*u]);c.globalAlpha*=.96}
       c.shadowColor=gold;c.shadowBlur=10*u
       c.beginPath()
       let visible=false
@@ -225,32 +317,51 @@ export async function renderer(){
         if(size===5)c.fill();else c.stroke()
       }
       c.shadowColor='#000';c.shadowBlur=6*u
-      c.font=`550 ${hero?21:24}px "DM Sans Variable", sans-serif`
+      c.font=`550 ${hero?21:regional?28:24}px "DM Sans Variable", sans-serif`
       const half=c.measureText(s.name).width/2
       const shift=clamp(p.x,(half+12)*u,w-(half+12)*u)-p.x
       c.fillStyle='white';c.textAlign='center'
-      const y=above?-26:43
+      const y=above?-28:47
+      if(regional){c.lineWidth=5;c.strokeStyle='#02071580';c.strokeText(s.name,shift/u,y)}
       c.fillText(s.name,shift/u,y)
       c.restore()
     }
     c.save()
     c.globalAlpha=hero?ease(t*12)*ease((1-t)*12):1-recap
+    if(regional)c.globalAlpha*=opening?ease((entry-.4)*3):1-ease(localEnd*3)
     trail(progress,1,true);trail(0,progress,false)
     const separate=Math.hypot(A.x-B.x,A.y-B.y)>175*u
     const startAbove=!hero&&A.y<B.y
     label(A,a,startAbove,separate?1:1-ease((t-.32)*5))
     label(B,b,hero?false:!startAbove,separate?1:ease((t-.43)*5))
+    if(regional&&t>.72&&!opening){
+      const wave=(t-.72)/.28
+      c.save()
+      c.globalAlpha*=1-wave
+      c.lineWidth=2*u;c.strokeStyle=gold
+      c.beginPath();c.arc(B.x,B.y,(12+wave*52)*u,0,Math.PI*2);c.stroke()
+      c.restore()
+    }
     const p=project(progress),n=project(progress+.001)
     c.translate(p.x,p.y);c.rotate(Math.atan2(n.y-p.y,n.x-p.x))
     c.scale(u,u)
     c.fillStyle='#fff';c.shadowColor='#121422';c.shadowBlur=6*u
     if(flight)c.fill(plane)
+    else if(regional){
+      c.shadowColor=gold;c.shadowBlur=18*u
+      c.beginPath();c.arc(0,0,20+Math.sin(time*7)*3,0,2*Math.PI)
+      c.fillStyle=gold+'40';c.fill()
+      c.lineJoin='round';c.strokeStyle='#151c2c';c.lineWidth=4
+      c.stroke(pointer);c.fillStyle='#fff';c.fill(pointer)
+    }
     else {c.beginPath();c.arc(0,0,6,0,Math.PI*2);c.fill()}
     c.restore()
     if(!hero)captions(c,film,leg,t,progress,recap,gold,w,h,m,opening)
+    if(recap)outro(c,film,time,gold)
   }
-  return {draw,daylight}
+  return {draw,daylight,prepare:prepareAtlas}
 }
+const pointer=new Path2D('M23 0L-14 -14L-8 0L-14 14Z')
 const plane=new Path2D('M21 0Q20 -3 13 -3L6 -3L-5 -18L-9 -18L-4 -3L-14 -2L-18 -7L-20 -7L-18 0L-20 7L-18 7L-14 2L-4 3L-9 18L-5 18L6 3L13 3Q20 3 21 0')
 const date=new Intl.DateTimeFormat('en',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 function captions(c,film,leg,t,progress,recap,gold,w,h,m,opening){
@@ -277,12 +388,5 @@ function captions(c,film,leg,t,progress,recap,gold,w,h,m,opening){
   c.globalAlpha*=ease(Math.abs(t-.48)*12)
   text(stop.name,.814,.099,'#fff',true)
   text([stop.country,stop.time?date.format(stop.time):''].filter(Boolean).join('   ·   '),.874,.032,gold)
-  if(recap){
-    c.globalAlpha=recap
-    c.fillStyle='#020611a6';c.fillRect(0,0,w,h)
-    text('My journey',.424,.116,'#fff',true)
-    text(`${film.countries} ${film.countries===1?'country':'countries'}   ·   ${film.cities} cities`,.52,.04)
-    text(`${Math.round(film.total).toLocaleString('en-US')} km`,.617,.066,gold)
-  }
   c.restore()
 }

@@ -203,6 +203,8 @@ function style(){
     ${group('Frame rate','fps',['30 fps','60 fps'],[30,60])}
     <label class="row"><span>${i('Music2',18)}Night Crossing</span><input type="checkbox" aria-label="Include music" id="music" ${opts.music?'checked':''}></label>
     <p>Original soundtrack · 120 BPM</p>
+    ${film.regional?'<p>Regional close-ups show city-to-city routes. Your exact GPS trace stays private.</p>':''}
+    <p>Ends with a recap and a short Orbitale invitation.</p>
     <details><summary>${chosen.length} stops · ${Math.round(film.total).toLocaleString('en-US')} km</summary>
     ${film.legs.map(l=>`<p>${i(l.flight?'Plane':'Route',15)} ${escape(l.a.name)} → ${escape(l.b.name)} · ${Math.round(km(l.a,l.b))} km</p>`).join('')}</details>
     <button class="primary" data-go="render">${i('Download')}Export MP4 · 1080p</button>

@@ -21,11 +21,23 @@ export function select(stops,{from,to,home,hide,seconds}){
   const chosen=new Set(all.filter(s=>s.star))
   chosen.add(all[0]);chosen.add(all.at(-1))
   const countries=new Set([...chosen].map(s=>s.country))
-  const ranked=all.map((s,i)=>({s,score:i?km(s,all[i-1])+Math.min(2000,(s.end-s.time)/90000):0})).sort((a,b)=>b.score-a.score)
-  for(const unique of [true,false])for(const {s} of ranked){
+  const key=s=>`${s.lat},${s.lon}`
+  const cities=new Set([...chosen].map(key))
+  const ranked=all.map((s,i)=>({
+    s,i,
+    score:(i?Math.min(2500,km(s,all[i-1])):0)+(s.visit?100:0)+Math.min(350,Math.sqrt((s.end-s.time)/3600000)*85)
+  })).sort((a,b)=>b.score-a.score)
+  // Prefer new destinations to repeated visits with very long dwell times.
+  // Check both neighbours before using a return trip to fill a remaining slot.
+  const indices=all.flatMap((s,i)=>chosen.has(s)?[i]:[])
+  for(const pass of ['country','city','return'])for(const {s,i} of ranked){
     if(chosen.size>=limit)break
-    if(unique && countries.has(s.country))continue
-    chosen.add(s);countries.add(s.country)
+    if(chosen.has(s)||pass==='country'&&countries.has(s.country))continue
+    if(pass!=='return'&&cities.has(key(s)))continue
+    const pos=indices.findIndex(j=>j>i)
+    if(same(all[indices[pos-1]],s)||same(s,all[indices[pos]]))continue
+    indices.splice(pos,0,i)
+    chosen.add(s);countries.add(s.country);cities.add(key(s))
   }
   const result=[]
   for(const s of all)if(chosen.has(s)){
@@ -35,19 +47,21 @@ export function select(stops,{from,to,home,hide,seconds}){
   return trim(result)
 }
 
+export const regionalLimit=650
 export function story(stops,seconds,demo=false){
   const legs=stops.slice(1).map((b,i)=>{
     const a=stops[i],distance=km(a,b)
-    return {a,b,distance,flight:isFlight(a,b),weight:1+Math.min(2,distance/3400)+(b.star?.7:0)}
+    const regional=distance<regionalLimit
+    return {a,b,distance,regional,flight:isFlight(a,b),weight:1+Math.min(2,Math.sqrt(distance/1400))+(b.star?.7:0)}
   })
   const intro=demo?0:1.5
   let beat=intro*2,total=0,weight=legs.reduce((sum,l)=>sum+l.weight,0)
-  const beats=(seconds-2.5)*2
+  const beats=(seconds-(demo?2.5:3.5))*2
   for(const [i,l] of legs.entries()){
     const duration=Math.max(2,Math.min(beats-beat-(legs.length-i-1)*2,Math.round(l.weight/weight*(beats-beat))))
     l.start=beat/2;l.length=duration/2;l.before=total
     beat+=duration;total+=l.distance;weight-=l.weight
   }
   const feature=legs.reduce((best,l)=>best.distance>=l.distance?best:l)
-  return {legs,seconds,total,intro,feature,countries:new Set(stops.map(s=>s.country)).size,cities:new Set(stops.map(s=>s.lat+','+s.lon)).size}
+  return {legs,seconds,total,intro,feature,demo,regional:!demo&&legs.some(l=>l.regional),countries:new Set(stops.map(s=>s.country)).size,cities:new Set(stops.map(s=>s.lat+','+s.lon)).size}
 }

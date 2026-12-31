@@ -49,6 +49,7 @@ input[type=range]::-moz-range-thumb{background:var(--gold);width:8px;height:8px;
 .player.expanded .controls{position:static;width:min(90vw,600px)}
 .failed{position:absolute;right:8%;top:46%;width:32%;color:#f7d499}
 .audioError{position:absolute;z-index:4;bottom:13%;right:5%;max-width:90%;padding:10px;background:#10141e;border-radius:10px;color:#ffda91}
+.studio .mapStatus{font-size:14px;color:var(--gold);margin-bottom:8px}
 dialog,.panel{background:#10141e;border:1px solid var(--line);border-radius:24px}
 dialog{color:inherit;max-width:min(480px,94vw);width:100%;padding:30px;max-height:92dvh;box-shadow:0 25px 90px #0007}
 dialog::backdrop{background:#02040bc9;backdrop-filter:blur(6px)}

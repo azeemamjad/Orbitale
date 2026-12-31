@@ -73,9 +73,24 @@ export function player(box,film=null,theme=0,music=false){
     dispose()
     box.innerHTML='<p class="failed">Earth could not load. Check your connection and enable WebGL 2 in a recent browser, then refresh.</p>'
   }
-  graphics.then(r=>{
+  graphics.then(async r=>{
     if(dead)return
     if(!r)return failure()
+    if(film.regional){
+      const message=document.createElement('p')
+      message.className='mapStatus'
+      message.textContent='Preparing the regional map…'
+      box.prepend(message)
+      await r.prepare(film).catch(()=>{})
+      if(dead)return
+      message.remove()
+      if(!film.atlas){
+        message.textContent='Map details could not load. Reconnect and reopen the preview to retry.'
+        box.prepend(message)
+      }
+      last=0
+      if(unmuted&&!audio.paused)audio.currentTime=0
+    }
     render=r
     r.daylight.then(()=>dirty=true)
     size()

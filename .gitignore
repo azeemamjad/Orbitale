@@ -3,3 +3,5 @@ dist
 .cache
 *.log
 __pycache__
+*.mp4
+timeline.json
