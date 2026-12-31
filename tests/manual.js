@@ -1,6 +1,7 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {mkdirSync} from 'node:fs'
+import {mkdirSync,statSync} from 'node:fs'
+const compact=process.argv.includes('compact')
 mkdirSync('.cache',{recursive:true})
 const browser=await chromium.launch({channel:'chrome'})
 try{
@@ -27,10 +28,16 @@ try{
   await click('format:1:1')
   await click('theme:2')
   assert(!(await p.locator('details').textContent()).match(/London|Tokyo/))
-  await click('render')
+  await click(compact?'compact':'render')
   await p.waitForSelector('a[download]',{timeout:120000})
   const next=p.waitForEvent('download')
   await p.click('a[download]')
-  await (await next).saveAs('.cache/manual.mp4')
+  const path=compact?'.cache/manual-status.mp4':'.cache/manual.mp4'
+  await (await next).saveAs(path)
+  if(compact){
+    const bytes=statSync(path).size
+    assert(bytes<10_000_000)
+    console.log('Compact file bytes',bytes)
+  }
   console.log('Manual flow and date/home exclusions passed')
 }finally{await browser.close()}

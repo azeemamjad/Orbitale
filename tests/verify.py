@@ -3,9 +3,13 @@ import av,sys
 from pathlib import Path
 spec={'manual':(1080,1080,30,30,False),'0':(1080,1920,30,15,True),'1':(1080,1080,60,15,False),'2':(1920,1080,30,15,True),
       'chrome':(1080,1920,30,15,True),'webkit':(1080,1920,30,15,True),'long':(1920,1080,60,60,True)}
-for name in sys.argv[1:] or spec:
+default=list(spec)
+spec.update({'chrome-status':(1080,1920,30,15,True),'webkit-status':(1080,1920,30,15,True),
+             'long-status':(1280,720,30,60,True),'manual-status':(720,720,30,30,False)})
+for name in sys.argv[1:] or default:
     width,height,fps,seconds,audio=spec[name]
     path=Path('.cache')/(name+'.mp4')
+    if name.endswith('-status'):assert path.stat().st_size<10_000_000
     with av.open(str(path)) as c:
         video=c.streams.video[0]
         assert video.name=='h264' and (video.codec_context.width,video.codec_context.height)==(width,height)

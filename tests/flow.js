@@ -1,10 +1,11 @@
 import {chromium,webkit,devices} from 'playwright'
 import assert from 'node:assert/strict'
-import {mkdirSync} from 'node:fs'
+import {mkdirSync,statSync} from 'node:fs'
 mkdirSync('.cache',{recursive:true})
 const safari=process.argv.includes('webkit'),huge=process.argv.includes('huge')
 const long=process.argv.includes('long')
-const engine=long?'long':safari?'webkit':huge?'large':'chrome'
+const compact=process.argv.includes('compact')
+const engine=(long?'long':safari?'webkit':huge?'large':'chrome')+(compact?'-status':'')
 const browser=safari?await webkit.launch():await chromium.launch({channel:'chrome'})
 const origin=process.env.SITE||'http://localhost:4180'
 try{
@@ -62,7 +63,7 @@ try{
     await p.check('#music')
     await screen('style')
     console.time('render')
-    await tap('render')
+    await tap(compact?'compact':'render')
     await p.waitForSelector('a[download], [role=alert]',{timeout:240000})
     console.timeEnd('render')
     if(await p.locator('[role=alert]').count())throw Error(await p.innerText('[role=alert]'))
@@ -70,6 +71,19 @@ try{
     await p.click('a[download]')
     await (await next).saveAs(`.cache/${engine}.mp4`)
     await screen('done')
+    if(compact){
+      const bytes=statSync(`.cache/${engine}.mp4`).size
+      assert(bytes<10_000_000)
+      assert(await p.isVisible('.fits'))
+      console.log('Compact file bytes',bytes)
+      if(!safari&&!long){
+        await p.click('#alternate')
+        await p.waitForSelector('a[download="Orbitale.mp4"]',{timeout:90000})
+        await p.click('#alternate')
+        await p.waitForSelector('a[download="Orbitale-Status.mp4"]')
+        assert(!await p.isVisible('dialog'))
+      }
+    }
   }
   assert(requests.every(([method,url])=>method==='GET'&&url.startsWith(origin+'/')&&!url.includes('?')))
   console.log(engine,'flow passed, only same-origin GETs')

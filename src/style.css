@@ -117,6 +117,9 @@ h4{margin-bottom:8px}
 article:has(.done){text-align:center}
 .done video{max-width:100%;max-height:52svh;border-radius:16px}
 .done .actions{justify-content:center}
+.compact{margin-top:12px}
+.sizeNote{color:var(--muted);text-align:center;margin-top:7px;font-size:13px}
+.done .fits{color:var(--gold);margin:12px 0 0}
 @media(hover:hover){
   button:not(:disabled):hover{color:var(--gold)}
   .secondary:hover,.guide:hover,.round:hover,.back:hover,#suggest button:hover{background:#232938}

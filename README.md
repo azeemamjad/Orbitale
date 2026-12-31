@@ -32,6 +32,7 @@ Use Node 22.12 or later. `npm ci --ignore-scripts` skips a development-only FFmp
 - Legs shorter than 650 km automatically use regional close-ups. `src/atlas.js` loads one worldwide Natural Earth file, then selects terrain, road and water detail locally. The map never requests tiles by location. Without this layer a simpler shaded background is used. Routes connect city centres, without exposing precise GPS trails. `python scripts/atlas.py` rebuilds the packed layer using Requests, Pillow and pyshp.
 - The active route uses the theme colour. Completed legs stay red and move with the map, including after seeking. Compact regional films pull back to show the full route at the recap.
 - `src/export.js` encodes exact frame timestamps with WebCodecs/MediaBunny and uses a local WebAssembly H.264 encoder when native encoding is unavailable. Optional AAC music is pre-rendered. Keep the tab open. A 60-second film at 60 fps requires 3,600 frames and more memory than the 15-second default.
+- **Export under 10 MB** makes a second MP4 suitable for a 10 MB file budget. It uses 30 fps, 1080p for 15 seconds or 720p for 30 and 60 seconds. The encoder reserves space for music and MP4 metadata, checks the actual byte count, and retries at a lower bitrate up to twice. Downloads from this option must be strictly smaller than 10,000,000 bytes. The full-quality option keeps the selected frame rate and resolution.
 
 ### Sources and licences
 
@@ -56,6 +57,11 @@ node tests/flow.js webkit
 node tests/flow.js huge
 node tests/flow.js long
 node tests/manual.js
+node tests/flow.js compact
+node tests/flow.js compact webkit
+node tests/flow.js compact long
+node tests/manual.js compact
+python tests/verify.py chrome-status webkit-status long-status manual-status
 ```
 
 With `npm run dev` at localhost:5173:

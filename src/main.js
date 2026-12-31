@@ -5,6 +5,7 @@ import {icon as i} from './icons.js'
 import {player,stop,graphics} from './player.js'
 import {story,select} from './story.js'
 import {homeOf,nearHome,same,isFlight,km} from './geo.js'
+import {byteLimit,compactHeight} from './size.js'
 
 const $=s=>document.querySelector(s)
 const app=$('#app')
@@ -208,36 +209,53 @@ function style(){
     <details><summary>${chosen.length} stops · ${Math.round(film.total).toLocaleString('en-US')} km</summary>
     ${film.legs.map(l=>`<p>${i(l.flight?'Plane':'Route',15)} ${escape(l.a.name)} → ${escape(l.b.name)} · ${Math.round(km(l.a,l.b))} km</p>`).join('')}</details>
     <button class="primary" data-go="render">${i('Download')}Export MP4 · 1080p</button>
+    <button class="secondary compact" data-go="compact">${i('Smartphone')}Export under 10 MB</button>
+    <small class="sizeNote">WhatsApp Status · ${compactHeight(opts.seconds)}p · 30 fps</small>
     </section></div>`,'style','review','Edit stops')
   $('#music').onchange=e=>{opts.music=e.target.checked;player($('.preview'),film,opts.theme,opts.music)}
   player($('.preview'),film,opts.theme,opts.music)
 }
-async function render(){
+function ready(versions,compact){
+  const file=versions.get(compact)
+  const share=navigator.canShare?.({files:[file]})
+  const fits=file.size<byteLimit
+  const alternate=compact?'Full quality · 1080p':'Under 10 MB · WhatsApp Status'
+  layout('Your film is ready',`<section class="done"><video controls playsinline loop></video>
+    <p>MP4 · ${opts.format} · ${compact?compactHeight(opts.seconds):1080}p · ${compact?30:opts.fps} fps · ${(file.size/1e6).toFixed(2)} MB</p>
+    <div class="actions"><a class="primary" download="${file.name}">${i('Download')}Download MP4</a>${share?`<button class="secondary" id="share">${i('Share')}Share</button>`:''}</div>
+    ${fits?`<p class="fits">${i('Check',17)} Under 10 MB for WhatsApp Status</p>`:''}
+    ${compact||!fits||versions.has(!compact)?`<button class="secondary compact" id="alternate">${i(compact?'Film':'Smartphone',18)}${versions.has(!compact)?'View':'Export'} ${alternate}</button>`:''}
+    <p>Save your film before closing this tab.</p></section>`,'done','style','Edit film')
+  fileURL=URL.createObjectURL(file)
+  $('video').src=$('a[download]').href=fileURL
+  if(share)$('#share').onclick=()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')error('Sharing failed. Download the MP4 and share it from Files instead.')})
+  if($('#alternate'))$('#alternate').onclick=()=>{
+    $('video').pause()
+    if(versions.has(!compact))ready(versions,!compact)
+    else render(!compact,versions)
+  }
+}
+async function render(compact=false,versions=new Map()){
   const film=story(select(stops,opts),opts.seconds)
   stop()
   cancel=new AbortController()
   const signal=cancel.signal
-  modal('Making your film',`<p>Rendering each frame on your device. Keep this tab open and your screen unlocked.</p><progress max="1" value="0"></progress><div class="row"><span id="percent">Preparing…</span><button data-go="cancel" class="secondary">Cancel</button></div>`,true)
+  modal(compact?'Making a video under 10 MB':'Making your film',`<p>Rendering each frame on your device. Keep this tab open and your screen unlocked.</p><progress max="1" value="0"></progress><div class="row"><span id="percent">Preparing…</span><button data-go="cancel" class="secondary">Cancel</button></div>`,true)
+  const restore=()=>versions.size?dialog.close():style()
   let lock
   try{
     lock=await navigator.wakeLock?.request('screen').catch(()=>null)
     const {exportFilm}=await import('./export.js')
     const renderer=await graphics
     if(!renderer)throw Error()
-    const file=await exportFilm(renderer,film,opts,p=>{
-      $('progress').value=p;$('#percent').textContent=`${Math.floor(p*100)}%`
+    const file=await exportFilm(renderer,film,{...opts,compact},(p,attempt)=>{
+      $('progress').value=p;$('#percent').textContent=`${attempt?'Reducing file size · ':''}${Math.floor(p*100)}%`
     },signal)
-    if(signal.aborted){style();return}
-    const share=navigator.canShare?.({files:[file]})
-    layout('Your film is ready',`<section class="done"><video controls playsinline loop></video>
-    <p>MP4 · ${opts.format} · ${opts.fps} fps · ${(file.size/1e6).toFixed(1)} MB</p>
-    <div class="actions"><a class="primary" download="Orbitale.mp4">${i('Download')}Download MP4</a>${share?`<button class="secondary" id="share">${i('Share')}Share</button>`:''}</div>
-    <p>Save your film before closing this tab.</p></section>`,'done','style','Edit film')
-    fileURL=URL.createObjectURL(file)
-    $('video').src=$('a[download]').href=fileURL
-    if(share)$('#share').onclick=()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')error('Sharing failed. Download the MP4 and share it from Files instead.')})
+    if(signal.aborted){restore();return}
+    versions.set(compact,file)
+    ready(versions,compact)
   }catch(e){
-    style()
+    restore()
     if(!signal.aborted)error(e.name==='ExportError'?e.message:'The video encoder stopped. Try 15 seconds at 30 fps in the latest Chrome or Safari, with other tabs closed.')
   }finally{lock?.release().catch(()=>{})}
 }
@@ -256,7 +274,7 @@ document.addEventListener('click',e=>{
     review,homeSet:()=>{opts.home=stops[j];refresh()},remove:()=>{stops[j].removed=!stops[j].removed;refresh()},
     star:()=>{stops[j].star=!stops[j].star;refresh()},
     prev:()=>{offset-=40;refresh();$('.visits').scrollTop=0},next:()=>{offset+=40;refresh();$('.visits').scrollTop=0},
-    length:()=>{opts.seconds=j;refresh()},style,render,cancel:()=>cancel.abort()
+    length:()=>{opts.seconds=j;refresh()},style,render,compact:()=>render(true),cancel:()=>cancel.abort()
   }
   if(['format','theme','seconds','fps'].includes(act)){
     const prev=opts[act]
