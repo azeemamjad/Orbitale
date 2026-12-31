@@ -1,0 +1,8 @@
+*
+!index.html
+!src/
+!public/
+!vite.config.js
+!package.json
+!package-lock.json
+!nginx.conf

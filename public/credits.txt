@@ -1,0 +1,39 @@
+ORBITALE · CREDITS AND LICENCES
+
+Maps
+NASA Earth Observatory, Black Marble 2016 (Joshua Stevens, using Suomi NPP
+VIIRS data from Miguel Román, NASA GSFC), and Blue Marble: Next Generation
+(NASA Earth Observatory, Reto Stöckli et al.). US government imagery,
+public domain in the US, used under NASA's media guidelines. Resized,
+recoloured and composited with procedural clouds, atmosphere and lights.
+NASA does not endorse this product.
+https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/
+https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+Cities
+GeoNames (https://www.geonames.org/), cities15000 dataset, CC BY 4.0.
+Selected fields and settlements, rounded coordinates, sorted and converted
+to JSON. Labels are estimated. Region names use the device's Intl locale.
+https://download.geonames.org/export/dump/
+https://creativecommons.org/licenses/by/4.0/
+When publishing, please credit “Cities: GeoNames (CC BY 4.0, adapted);
+Earth imagery: NASA Earth Observatory” in your description.
+
+Music
+Night Crossing, composed and synthesized for Orbitale. No samples.
+Released under CC0 1.0, including commercial use without royalties.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Fonts and icons
+DM Sans and Instrument Serif — SIL Open Font License 1.1.
+Lucide — ISC, including Feather icons under MIT.
+
+Software
+Mediabunny 1.66.8 — Mozilla Public License 2.0. Unmodified source:
+https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz
+h264-mp4-encoder 2.0.0 — MIT; minih264 and dlmalloc CC0; wasi-libc
+and other notices included below in the third-party licence file.
+saxes and xmlchars — ISC. See /saxes-license.txt for saxes.
+
+Full font and software notices: /third-party.txt
