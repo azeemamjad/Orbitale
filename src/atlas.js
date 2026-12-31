@@ -68,7 +68,10 @@ function region(leg,legs){
   const lat=(a.lat+b.lat)/2,lon=wrap(a.lon+wrap(b.lon-a.lon)/2)
   const span=Math.max(14,distance),index=legs.indexOf(leg)
   const adjacent=[legs[index-1],legs[index+1]].filter(l=>l?.regional)
-  const width=Math.max(span*5.6,...adjacent.map(l=>3.7*Math.sqrt(span*l.distance)))
+  const overview=leg===legs.at(-1)&&legs.every(l=>l.regional)
+  const extent=overview?Math.max(...legs.flatMap(l=>[l.a,l.b]).map(p=>
+    Math.hypot(p.lat-lat,wrap(p.lon-lon)*Math.cos(lat*Math.PI/180))*111.195)):0
+  const width=Math.max(span*5.6,Math.min(4800,extent*4),...adjacent.map(l=>3.7*Math.sqrt(span*l.distance)))
   const dy=side*111.195/width,dx=dy*Math.max(.08,Math.cos(lat*Math.PI/180))
   return {lat,lon,width,dx,dy}
 }

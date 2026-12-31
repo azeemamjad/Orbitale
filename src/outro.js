@@ -15,7 +15,7 @@ export function outro(c,film,time,gold){
   c.translate(w/2,h/2)
   c.scale(m,m)
   c.globalAlpha=enter
-  c.fillStyle='#030711aa'
+  c.fillStyle=`rgba(3,7,17,${film.overview?.27+.4*brand:.67})`
   c.fillRect(-w/m,-h/m,2*w/m,2*h/m)
   c.textAlign='center'
   c.shadowColor='#000b'
@@ -29,7 +29,7 @@ export function outro(c,film,time,gold){
   if(brand<1){
     c.save()
     c.globalAlpha=enter*(1-brand)
-    c.translate(0,.05*(1-enter)-.055*brand)
+    c.translate(0,.05*(1-enter)-.055*brand+(film.overview?.215*h/m:0))
     text('My journey',-.073,.117,'#fff',true)
     text(`${film.countries} ${film.countries===1?'country':'countries'}   ·   ${film.cities} cities`,.025,.043)
     text(`${Math.round(film.total).toLocaleString('en-US')} km`,.13,.073,gold)

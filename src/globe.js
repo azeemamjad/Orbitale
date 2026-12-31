@@ -26,11 +26,29 @@ function prepare(film){
     right??=norm(cross([0,1,0],start))
     const r=right,rotate=rotation(start,end)
     leg.point=t=>rotate(start,t)
+    // Keep each bend in world coordinates. Its size and orientation must not
+    // depend on which leg happens to be in the foreground.
+    const lateral=norm(cross(start,end))
+    const bend=leg.regional?.14*leg.distance/6371:0
+    leg.route=q=>bend?norm(add(leg.point(q),lateral,bend*Math.sin(Math.PI*q))):leg.point(q)
+    leg.trace=Array.from({length:81},(_,i)=>leg.route(i/80))
     leg.basis=t=>{
       const center=leg.point(t),east=rotate(r,t)
       return [east,cross(center,east),center]
     }
     right=rotate(r,1)
+  }
+  if(film.regional&&film.legs.every(l=>l.regional)){
+    const axes=film.legs.at(-1).basis(1)
+    const points=film.legs.flatMap(l=>l.trace)
+    if(points.every(v=>dot(axes[2],v)>.94)){
+      const bounds=axis=>{
+        const values=points.map(v=>dot(axis,v))
+        const lo=Math.min(...values),hi=Math.max(...values)
+        return {center:(lo+hi)/2,span:hi-lo}
+      }
+      film.overview={x:bounds(axes[0]),y:bounds(axes[1])}
+    }
   }
 }
 
@@ -200,7 +218,9 @@ export async function renderer(){
     const recap=hero?0:ease((time-seconds+3.65)/.55)
     const lift=Math.sin(Math.PI*t)**2
     const regional=leg.regional&&!hero
-    const localEnd=regional&&leg===legs.at(-1)&&!opening?ease((time-seconds+4.1)/1.36):0
+    const finish=regional&&leg===legs.at(-1)&&!opening
+    const overview=finish&&film.overview?ease((time-seconds+3.66)/.63):0
+    const localEnd=finish?(film.overview?ease((time-seconds+2.23)/1.03):ease((time-seconds+4.1)/1.36)):0
     const entry=regional&&opening?ease(t*1.45):1
     const detail=regional?ease((entry-.64)/.33)*(1-ease(localEnd/.45)):0
     let frame,X=w*.5,Y=h*.47,R
@@ -223,10 +243,18 @@ export async function renderer(){
       const index=legs.indexOf(leg)
       const join=other=>other?.regional?Math.sqrt(Math.max(14,other.distance)*span):span
       const arrival=join(legs[index+(t<.5?-1:1)])
-      const scale=opening?6371/span*.64:6371*mix(.9/arrival,.64/span,lift)
+      let scale=opening?6371/span*.64:6371*mix(.9/arrival,.64/span,lift)
+      Y=h*.445
+      if(overview){
+        const {x,y}=film.overview
+        const fit=Math.min(w*.74/Math.max(.00001,x.span),h*.36/Math.max(.00001,y.span))/m
+        scale=Math.exp(mix(Math.log(scale),Math.log(fit),overview))
+        const shift=overview*(1-localEnd)
+        X-=shift*m*scale*x.center
+        Y+=shift*(m*scale*y.center-h*.15)
+      }
       const zoom=entry*(1-localEnd)
       R=m*Math.exp(mix(Math.log(.41),Math.log(scale),zoom))
-      Y=h*.445
     }else if(opening){
       // A level arc keeps both ends clear of the title, including polar trips.
       const q=.44+.12*t,front=leg.point(q)
@@ -248,7 +276,7 @@ export async function renderer(){
       const scale=t<.5?mix(origin,far,ease(t*2)):mix(far,close,ease(t*2-1))
       R=m*mix(scale,.39,last?ease((time-seconds+4)/2.5):0)
     }
-    const perspective=.36*detail*R/m
+    const perspective=.36*detail*(1-overview)*R/m
     if(detail&&film.atlas){
       if(!lastRegion?.has(leg)){
         paintRegion(local,film.atlas,leg)
@@ -272,16 +300,13 @@ export async function renderer(){
     c.drawImage(sheet,0,0)
     const u=hero?Math.max(wide?w/1450:w/580,.6):m/840
     const gold=theme===2?'#77ffef':'#ffce76'
-    const height=(flight?(hero?.228:.18):.038)*Math.min(1,distance/4000)*R
-    const delta=regional?add(leg.point(1),leg.point(0),-1):null
-    const dir=regional?Math.atan2(dot(frame[1],delta),dot(frame[0],delta)):0
-    function project(q){
-      const v=leg.point(q)
-      const x=dot(frame[0],v),y=dot(frame[1],v)
-      const scale=R/(1+perspective*y)
-      const bend=regional?Math.sin(Math.PI*q)*.09*detail*Math.min(1,distance/14)*m:0
-      return {x:X+scale*x+Math.sin(dir)*bend,
-        y:Y-scale*y-(regional?Math.cos(dir)*bend:height*Math.sin(Math.PI*q)),z:dot(frame[2],v)}
+    function project(q,segment=leg,v=segment.route(q)){
+      const x=dot(frame[0],v),y=dot(frame[1],v),z=dot(frame[2],v)
+      const depth=1+perspective*y
+      if(depth<.05||z<=0)return {x:0,y:0,z:-1}
+      const scale=R/depth
+      const height=segment.regional?0:(segment.flight?(hero?.228:.18):.038)*Math.min(1,segment.distance/4000)*R*(1-detail)
+      return {x:X+scale*x,y:Y-scale*y-height*Math.sin(Math.PI*q),z}
     }
     const A=project(0),B=project(1)
     function trail(from,to,dashed){
@@ -326,10 +351,42 @@ export async function renderer(){
       c.fillText(s.name,shift/u,y)
       c.restore()
     }
+    // Reproject all completed legs on every frame. This works identically
+    // during playback, backward seeks, loop restarts and offline encoding.
+    const arrived=!opening&&progress>=1
+    const completed=opening?0:legs.indexOf(leg)+(arrived?1:0)
+    if(completed){
+      c.save()
+      c.beginPath()
+      const stops=[]
+      for(let j=0;j<completed;j++){
+        const previous=legs[j]
+        let visible=false
+        for(let i=0;i<previous.trace.length;i++){
+          const p=project(i/(previous.trace.length-1),previous,previous.trace[i])
+          if(p.z>0){
+            if(visible)c.lineTo(p.x,p.y)
+            else c.moveTo(p.x,p.y)
+            if(i===0||(j===completed-1&&i===previous.trace.length-1))stops.push(p)
+          }
+          visible=p.z>0
+        }
+      }
+      c.lineCap='round';c.lineJoin='round'
+      c.globalAlpha=1-.7*ease((time-seconds+2.2)/.5)
+      c.strokeStyle='#41090dba';c.lineWidth=(regional?6:4.6)*u;c.stroke()
+      c.strokeStyle='#ff4148';c.lineWidth=(regional?4:3)*u
+      c.shadowColor='#ff2526';c.shadowBlur=6*u;c.stroke()
+      c.shadowBlur=0;c.fillStyle='#ff434a'
+      for(const p of stops){
+        c.beginPath();c.arc(p.x,p.y,5*u,0,2*Math.PI);c.fill()
+      }
+      c.restore()
+    }
     c.save()
     c.globalAlpha=hero?ease(t*12)*ease((1-t)*12):1-recap
     if(regional)c.globalAlpha*=opening?ease((entry-.4)*3):1-ease(localEnd*3)
-    trail(progress,1,true);trail(0,progress,false)
+    if(!arrived){trail(progress,1,true);trail(0,progress,false)}
     const separate=Math.hypot(A.x-B.x,A.y-B.y)>175*u
     const startAbove=!hero&&A.y<B.y
     label(A,a,startAbove,separate?1:1-ease((t-.32)*5))

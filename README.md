@@ -30,6 +30,7 @@ Use Node 22.12 or later. `npm ci --ignore-scripts` skips a development-only FFmp
 - `src/story.js` fits 6, 12 or 24 stops to the duration, preferring highlights, route endpoints, new countries and bigger trips. Mode uses available activity labels or estimates from time and distance. Totals use great-circle distances between included city centres. Routes are stylized; there is no street-level routing.
 - `src/globe.js` projects the Earth with WebGL 2 and draws labels and arcs in Canvas 2D. The editor preview and export use the same time-based animation. The landing page uses a wide demo camera. A 1.5-second opening shows the longest leg before chronological playback. Segment boundaries follow a 120 BPM grid. The recap counts unique cities and countries, followed by a brief Orbitale invitation within the selected duration.
 - Legs shorter than 650 km automatically use regional close-ups. `src/atlas.js` loads one worldwide Natural Earth file, then selects terrain, road and water detail locally. The map never requests tiles by location. Without this layer a simpler shaded background is used. Routes connect city centres, without exposing precise GPS trails. `python scripts/atlas.py` rebuilds the packed layer using Requests, Pillow and pyshp.
+- The active route uses the theme colour. Completed legs stay red and move with the map, including after seeking. Compact regional films pull back to show the full route at the recap.
 - `src/export.js` encodes exact frame timestamps with WebCodecs/MediaBunny and uses a local WebAssembly H.264 encoder when native encoding is unavailable. Optional AAC music is pre-rendered. Keep the tab open. A 60-second film at 60 fps requires 3,600 frames and more memory than the 15-second default.
 
 ### Sources and licences
@@ -62,6 +63,7 @@ With `npm run dev` at localhost:5173:
 ```sh
 node tests/screens.js
 node tests/frames.js
+node tests/regional.js
 node tests/export.js
 python tests/verify.py
 ```
